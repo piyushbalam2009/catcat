@@ -38,3 +38,5 @@ A claim lasts 60 seconds. Another worker can retry an expired claim. Pages that 
 ## Store a crawl
 
 Run MongoDB 7, then use `target/debug/catcat store < pages.jsonl`. Set CATCAT_MONGO_URL and CATCAT_DB to override localhost and the catcat database. Each URL has one record. Equal text shares a SHA-256 hash. The fetched timestamp records ingestion time.
+
+Run `target/debug/catcat index` after ingestion. MongoDB's multikey index maps normalized terms to pages with term counts. Each page update replaces its posting list atomically.
