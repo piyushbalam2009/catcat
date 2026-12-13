@@ -1,5 +1,5 @@
 use crate::{Result, Url};
-use redis::Commands;
+
 use std::collections::{HashSet, VecDeque};
 
 #[derive(Default)]
@@ -9,6 +9,9 @@ pub struct Frontier {
     store: Option<redis::Connection>,
     key: String,
     budget: usize,
+    throttle: String,
+    job: String,
+    token: String,
 }
 
 impl Frontier {
@@ -23,9 +26,22 @@ impl Frontier {
                 return Err("empty crawl ID".into());
             }
             frontier.store = Some(redis::Client::open(endpoint)?.get_connection()?);
+            frontier.throttle = format!("catcat:rate:{}", seed.origin().ascii_serialization());
             frontier.key = format!("catcat:{id}:{depth}:{budget}:{seed}");
         }
-        frontier.add(seed, 0)?;
+        if let Some(db) = &mut frontier.store {
+            while redis::cmd("SET")
+                .arg(&frontier.throttle)
+                .arg(1)
+                .arg("PX")
+                .arg(1000)
+                .arg("NX")
+                .query::<Option<String>>(db)?
+                .is_none()
+            {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        }
         Ok(frontier)
     }
 
@@ -33,6 +49,9 @@ impl Frontier {
         if let Some(db) = &mut self.store {
             redis::Script::new(
                 r#"
+                if ARGV[4] ~= '' and redis.call('HGET', KEYS[3], ARGV[4]) ~= ARGV[5] then
+                    return redis.error_reply('lease lost')
+                end
                 if redis.call('SCARD', KEYS[1]) < tonumber(ARGV[1])
                     and redis.call('SADD', KEYS[1], ARGV[2]) == 1 then
                     redis.call('RPUSH', KEYS[2], ARGV[3])
@@ -42,9 +61,12 @@ impl Frontier {
             )
             .key(format!("{}:seen", self.key))
             .key(format!("{}:pending", self.key))
+            .key(format!("{}:active", self.key))
             .arg(self.budget)
             .arg(url.as_str())
             .arg(format!("{depth} {url}"))
+            .arg(&self.job)
+            .arg(&self.token)
             .invoke::<i32>(db)?;
         } else if self.seen.len() < self.budget && self.seen.insert(url.clone()) {
             self.queue.push_back((url.clone(), depth));
@@ -55,25 +77,42 @@ impl Frontier {
     // Leave the current page pending until its output and discoveries are complete.
     pub fn current(&mut self) -> Result<Option<(Url, usize)>> {
         let Some(db) = &mut self.store else {
+            if !self.queue.is_empty() {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            }
             return Ok(self.queue.front().cloned());
         };
-        let item: Option<String> = db.lindex(format!("{}:pending", self.key), 0)?;
-        let Some(item) = item else { return Ok(None) };
-        let (depth, url) = item.split_once(' ').ok_or("invalid queue entry")?;
-        Ok(Some((Url::parse(url)?, depth.parse()?)))
+        loop {
+            let (job, token): (String, String) = redis::Script::new(include_str!("claim.lua"))
+                .key(format!("{}:pending", self.key))
+                .key(format!("{}:active", self.key))
+                .key(format!("{}:sequence", self.key))
+                .key(&self.throttle)
+                .invoke(db)?;
+            match job.as_str() {
+                "done" => return Ok(None),
+                "wait" => std::thread::sleep(std::time::Duration::from_millis(100)),
+                _ => {
+                    self.job = job;
+                    self.token = token;
+                    let (depth, url) = self.job.split_once(' ').ok_or("invalid queue entry")?;
+                    return Ok(Some((Url::parse(url)?, depth.parse()?)));
+                }
+            }
+        }
     }
 
-    pub fn finish(&mut self, url: &Url, depth: usize) -> Result<()> {
+    pub fn finish(&mut self) -> Result<()> {
         if let Some(db) = &mut self.store {
             let removed: bool = redis::Script::new(
                 r#"
-                if redis.call('LINDEX', KEYS[1], 0) ~= ARGV[1] then return 0 end
-                redis.call('LPOP', KEYS[1])
-                return 1
+                if redis.call('HGET', KEYS[1], ARGV[1]) ~= ARGV[2] then return 0 end
+                return redis.call('HDEL', KEYS[1], ARGV[1])
             "#,
             )
-            .key(format!("{}:pending", self.key))
-            .arg(format!("{depth} {url}"))
+            .key(format!("{}:active", self.key))
+            .arg(&self.job)
+            .arg(&self.token)
             .invoke(db)?;
             if !removed {
                 return Err("crawl already advanced".into());
