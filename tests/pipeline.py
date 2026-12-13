@@ -44,4 +44,8 @@ assert pages.count_documents({"targets":b["url"]}) == 0
 run("store", a)
 run("backlinks")
 run("index")
+run("rank")
+scores = {row["_id"]:row["rank"] for row in pages.find()}
+assert abs(sum(scores.values()) - 1) < 1e-8
+assert scores[b["url"]] > scores[a["url"]]
 client.drop_database(db.name)

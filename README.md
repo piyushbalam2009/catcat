@@ -42,3 +42,5 @@ Run MongoDB 7, then use `target/debug/catcat store < pages.jsonl`. Set CATCAT_MO
 Run `target/debug/catcat index` after ingestion. MongoDB's multikey index maps normalized terms to pages with term counts. Each page update replaces its posting list atomically.
 
 Run `target/debug/catcat backlinks` to refresh the reverse link index. Query `db.pages.find({targets: url})` for referring pages. Repeated and self links are excluded.
+
+Run `target/debug/catcat rank` after backlinks. PageRank uses 0.85 damping, redistributes dangling mass uniformly and keeps the current graph in RAM.
