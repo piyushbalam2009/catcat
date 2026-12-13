@@ -34,3 +34,7 @@ The crawl ID, seed, depth and budget identify the queue. Redis retains seen URLs
 To share work, start the same command in another terminal with the same environment and arguments, writing to a separate output file. Each worker fetches robots.txt. Redis allows one request start per second per origin across workers. Slow requests may overlap within one depth. The next depth waits for active jobs to finish.
 
 A claim lasts 60 seconds. Another worker can retry an expired claim. Pages that take longer than the lease to process may be repeated. Run the concurrency test with CATCAT_REDIS_URL set using `python3 tests/workers.py`.
+
+## Store a crawl
+
+Run MongoDB 7, then use `target/debug/catcat store < pages.jsonl`. Set CATCAT_MONGO_URL and CATCAT_DB to override localhost and the catcat database. Each URL has one record. Equal text shares a SHA-256 hash. The fetched timestamp records ingestion time.
