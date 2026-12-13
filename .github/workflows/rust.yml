@@ -4,9 +4,10 @@ permissions:
   contents: read
 jobs:
   verify:
-    if: github.event.head_commit.message != 'Initialize Rust CI'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: cargo test --all-targets
       - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo build
+      - run: python3 tests/crawl.py
