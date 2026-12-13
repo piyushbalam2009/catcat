@@ -74,6 +74,35 @@ try:
         proxy = subprocess.Popen(["nginx", "-p", prefix + "/", "-c", os.path.abspath("nginx.conf"), "-g", "daemon off;"])
         try:
             assert query("rust", 8080) == results
+            import threading
+            from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+            class Site(BaseHTTPRequestHandler):
+                def do_GET(self):
+                    bodies = {
+                        "/": '<a href="/one">one</a><a href="/two">two</a>',
+                        "/one": '<title>Discover</title><p>quasar</p><a href="/end">end</a>',
+                        "/two": "<p>other</p>",
+                        "/end": "<p>finish</p>",
+                        "/robots.txt": "User-agent: *\nAllow: /\n",
+                    }
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html")
+                    self.end_headers()
+                    self.wfile.write(bodies[self.path].encode())
+
+            with ThreadingHTTPServer(("127.0.0.1", 0), Site) as site:
+                threading.Thread(target=site.serve_forever, daemon=True).start()
+                seed = f"http://127.0.0.1:{site.server_port}/"
+                env = dict(os.environ, CATCAT_CRAWL_ID=uuid.uuid4().hex, CATCAT_MAX_WORKERS="2")
+                job = subprocess.run(["target/debug/catcat", "scale", seed],
+                                     check=True, env=env, text=True, stderr=subprocess.PIPE, timeout=40)
+                sizes = [line for line in job.stderr.splitlines() if line.startswith("spider workers=")]
+                assert sizes == ["spider workers=1", "spider workers=2", "spider workers=1"], job.stderr
+                assert "index workers=2" in job.stderr and "backlinks workers=2" in job.stderr
+                assert query("quasar", 8080)[0]["url"] == seed + "one"
+                assert pages.find_one({"_id": seed + "end"})["rank"] > 0
+                site.shutdown()
             assert query("search", 8080)[0]["url"] == b["url"]
         finally:
             proxy.terminate()

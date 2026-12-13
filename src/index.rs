@@ -14,24 +14,28 @@ pub fn run() -> Result<()> {
         IndexModel::builder().keys(doc! {"postings.term":1}).build(),
         None,
     )?;
-    for row in pages.find(doc! {"$expr":{"$ne":["$indexed","$revision"]}}, None)? {
-        let page = row?;
-        let mut counts = BTreeMap::new();
-        let mut length = 0_i64;
-        for word in terms(page.get_str("title")?).chain(terms(page.get_str("text")?)) {
-            *counts.entry(word).or_insert(0_i64) += 1;
-            length += 1;
-        }
-        let postings = counts
-            .into_iter()
-            .map(|(term, tf)| doc! {"term":term,"tf":tf})
-            .collect::<Vec<_>>();
-        let revision = page.get_str("revision")?;
-        pages.update_one(
-            doc! {"_id":page.get_str("_id")?,"revision":revision},
-            doc! {"$set":{"indexed":revision,"length":length,"postings":postings}},
-            None,
-        )?;
-    }
-    Ok(())
+    crate::scale::documents(
+        "index",
+        &pages,
+        doc! {"$expr":{"$ne":["$indexed","$revision"]}},
+        |page| {
+            let mut counts = BTreeMap::new();
+            let mut length = 0_i64;
+            for word in terms(page.get_str("title")?).chain(terms(page.get_str("text")?)) {
+                *counts.entry(word).or_insert(0_i64) += 1;
+                length += 1;
+            }
+            let postings = counts
+                .into_iter()
+                .map(|(term, tf)| doc! {"term":term,"tf":tf})
+                .collect::<Vec<_>>();
+            let revision = page.get_str("revision")?;
+            pages.update_one(
+                doc! {"_id":page.get_str("_id")?,"revision":revision},
+                doc! {"$set":{"indexed":revision,"length":length,"postings":postings}},
+                None,
+            )?;
+            Ok(())
+        },
+    )
 }

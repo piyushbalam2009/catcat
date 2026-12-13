@@ -57,3 +57,18 @@ nginx -p "$PWD/target/nginx/" -c "$PWD/nginx.conf" -g 'daemon off;'
 ```
 
 Search at `http://127.0.0.1:8080/search?q=rust`. Nginx retries the other engine on connection errors, timeouts or HTTP 503.
+
+## Automatic worker scaling
+
+With MongoDB and Redis running, build with `cargo build --locked`. Start a crawl with a unique ID.
+
+```sh
+export CATCAT_REDIS_URL=redis://127.0.0.1:6379/
+export CATCAT_CRAWL_ID=demo-001
+export CATCAT_MAX_WORKERS=4
+target/debug/catcat scale https://example.org/ 2 100
+```
+
+The scale command stores pages before acknowledging Redis jobs, then runs indexing, backlink processing and PageRank. It sizes each batch to available jobs up to the per-process limit (1–32). Threads exit after their batch. Multiple hosts can share the crawl queue. Run search and Nginx separately. Use a fresh crawl ID to recrawl. This is process-level scaling on provisioned hosts.
+
+For the full integration test install PyMongo and Nginx, start Redis and MongoDB, build the debug binary, set CATCAT_REDIS_URL and run `python3 tests/pipeline.py`. The test needs free ports 8080–8082.

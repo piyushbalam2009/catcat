@@ -1,6 +1,7 @@
 mod backlinks;
 mod index;
 mod rank;
+mod scale;
 mod search;
 mod storage;
 use scraper::{Html, Selector};
@@ -11,7 +12,7 @@ use std::time::Duration;
 use texting_robots::Robot;
 use url::Url;
 
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 const AGENT: &str = "CatCat";
 const LIMIT: u64 = 2_000_000;
 
@@ -36,22 +37,19 @@ fn fetch(client: &ureq::Agent, url: &Url) -> Result<Html> {
 }
 
 fn main() -> Result<()> {
-    if std::env::args().nth(1).as_deref() == Some("search") {
-        return search::run();
-    }
-    if std::env::args().nth(1).as_deref() == Some("rank") {
-        return rank::run();
-    }
-    if std::env::args().nth(1).as_deref() == Some("backlinks") {
-        return backlinks::run();
-    }
-    if std::env::args().nth(1).as_deref() == Some("index") {
-        return index::run();
-    }
-    if std::env::args().nth(1).as_deref() == Some("store") {
-        return storage::run();
-    }
-    let mut args = std::env::args().skip(1);
+    let mut args = std::env::args().skip(1).peekable();
+    let scaling = match args.peek().map(String::as_str) {
+        Some("search") => return search::run(),
+        Some("rank") => return rank::run(),
+        Some("backlinks") => return backlinks::run(),
+        Some("index") => return index::run(),
+        Some("store") => return storage::run(),
+        Some("scale") => {
+            args.next();
+            true
+        }
+        _ => false,
+    };
     let mut seed = Url::parse(&args.next().ok_or("usage: catcat URL [depth] [pages]")?)?;
     let max_depth: usize = args.next().as_deref().unwrap_or("2").parse()?;
     let budget: usize = args.next().as_deref().unwrap_or("100").parse()?;
@@ -82,38 +80,99 @@ fn main() -> Result<()> {
     {
         return Err("seed disallowed".into());
     }
-    let anchors = Selector::parse("a[href]").unwrap();
-    let title = Selector::parse("title").unwrap();
-    let content = Selector::parse("h1,h2,h3,p,li,pre").unwrap();
     queue.add(&seed, 0)?;
+    let spider = Spider {
+        seed,
+        max_depth,
+        client,
+        rules,
+    };
+    if scaling {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let attempted = AtomicBool::new(false);
+        let stored = AtomicBool::new(false);
+        let limit = scale::limit()?;
+        let pages = storage::pages()?;
+        loop {
+            let jobs = queue.workers(limit)?;
+            if jobs.is_empty() {
+                break;
+            }
+            scale::batch("spider", jobs, |mut worker| {
+                if let Some((url, depth)) = worker.current()? {
+                    attempted.store(true, Ordering::Relaxed);
+                    if spider.visit(&mut worker, url, depth, Some(&pages))? {
+                        stored.store(true, Ordering::Relaxed);
+                    }
+                }
+                Ok(())
+            })?;
+        }
+        if attempted.load(Ordering::Relaxed) && !stored.load(Ordering::Relaxed) {
+            return Err("no pages fetched".into());
+        }
+        index::run()?;
+        backlinks::run()?;
+        return rank::run();
+    }
     let mut attempted = false;
-    let mut count = 0;
+    let mut success = false;
     while let Some((url, depth)) = queue.current()? {
         attempted = true;
+        success |= spider.visit(&mut queue, url, depth, None)?;
+    }
+    if attempted && !success {
+        return Err("no pages fetched".into());
+    }
+    Ok(())
+}
 
-        let page = match fetch(&client, &url) {
+struct Spider {
+    seed: Url,
+    max_depth: usize,
+    client: ureq::Agent,
+    rules: Option<Robot>,
+}
+
+impl Spider {
+    fn visit(
+        &self,
+        queue: &mut frontier::Frontier,
+        url: Url,
+        depth: usize,
+        pages: Option<&storage::Pages>,
+    ) -> Result<bool> {
+        let anchors = Selector::parse("a[href]").unwrap();
+        let title = Selector::parse("title").unwrap();
+        let content = Selector::parse("h1,h2,h3,p,li,pre").unwrap();
+        let page = match fetch(&self.client, &url) {
             Ok(page) => page,
             Err(error) => {
                 eprintln!("{url}: {error}");
                 queue.finish()?;
-                continue;
+                return Ok(false);
             }
         };
-        count += 1;
+
         let mut links = Vec::new();
         for anchor in page.select(&anchors) {
             let Ok(mut link) = url.join(anchor.value().attr("href").unwrap()) else {
                 continue;
             };
             link.set_fragment(None);
-            if link.origin() != seed.origin()
-                || link.scheme() != seed.scheme()
+            if link.origin() != self.seed.origin()
+                || link.scheme() != self.seed.scheme()
                 || !link.username().is_empty()
                 || link.password().is_some()
             {
                 continue;
             }
-            if depth < max_depth && rules.as_ref().is_none_or(|bot| bot.allowed(link.as_str())) {
+            if depth < self.max_depth
+                && self
+                    .rules
+                    .as_ref()
+                    .is_none_or(|bot| bot.allowed(link.as_str()))
+            {
                 queue.add(&link, depth + 1)?;
             }
             links.push(link.to_string());
@@ -127,14 +186,14 @@ fn main() -> Result<()> {
             .flat_map(|node| node.text())
             .collect::<Vec<_>>()
             .join(" ");
-        println!(
-            "{}",
-            json!({"url":url.as_str(),"depth":depth,"title":heading,"text":text,"links":links})
-        );
+        let record =
+            json!({"url":url.as_str(),"depth":depth,"title":heading,"text":text,"links":links});
+        if let Some(db) = pages {
+            storage::save(db, serde_json::from_value(record)?)?;
+        } else {
+            println!("{record}");
+        }
         queue.finish()?;
+        Ok(true)
     }
-    if count == 0 && attempted {
-        return Err("no pages fetched".into());
-    }
-    Ok(())
 }

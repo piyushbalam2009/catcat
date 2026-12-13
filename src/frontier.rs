@@ -15,6 +15,32 @@ pub struct Frontier {
 }
 
 impl Frontier {
+    pub fn workers(&mut self, limit: usize) -> Result<Vec<Self>> {
+        let db = self
+            .store
+            .as_mut()
+            .ok_or("scale requires CATCAT_REDIS_URL and CATCAT_CRAWL_ID")?;
+        let pending: usize = redis::cmd("LLEN")
+            .arg(format!("{}:pending", self.key))
+            .query(db)?;
+        let active: usize = redis::cmd("HLEN")
+            .arg(format!("{}:active", self.key))
+            .query(db)?;
+        let count = pending.max(usize::from(active > 0)).min(limit);
+        let client = redis::Client::open(std::env::var("CATCAT_REDIS_URL")?)?;
+        (0..count)
+            .map(|_| {
+                Ok(Self {
+                    store: Some(client.get_connection()?),
+                    key: self.key.clone(),
+                    budget: self.budget,
+                    throttle: self.throttle.clone(),
+                    ..Self::default()
+                })
+            })
+            .collect()
+    }
+
     pub fn open(seed: &Url, depth: usize, budget: usize) -> Result<Self> {
         let mut frontier = Self {
             budget,
