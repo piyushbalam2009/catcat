@@ -1,6 +1,7 @@
 mod backlinks;
 mod index;
 mod rank;
+mod search;
 mod storage;
 use scraper::{Html, Selector};
 use serde_json::json;
@@ -35,6 +36,9 @@ fn fetch(client: &ureq::Agent, url: &Url) -> Result<Html> {
 }
 
 fn main() -> Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("search") {
+        return search::run();
+    }
     if std::env::args().nth(1).as_deref() == Some("rank") {
         return rank::run();
     }

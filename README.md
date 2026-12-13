@@ -44,3 +44,5 @@ Run `target/debug/catcat index` after ingestion. MongoDB's multikey index maps n
 Run `target/debug/catcat backlinks` to refresh the reverse link index. Query `db.pages.find({targets: url})` for referring pages. Repeated and self links are excluded.
 
 Run `target/debug/catcat rank` after backlinks. PageRank uses 0.85 damping, redistributes dangling mass uniformly and keeps the current graph in RAM.
+
+Run `target/debug/catcat search` then request `http://127.0.0.1:8081/search?q=rust`. Set CATCAT_BIND to change the listener. BM25 ranks the top ten results with PageRank breaking ties. Statistics are calculated at query time for small collections.

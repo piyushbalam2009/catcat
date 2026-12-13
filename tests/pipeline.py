@@ -48,4 +48,27 @@ run("rank")
 scores = {row["_id"]:row["rank"] for row in pages.find()}
 assert abs(sum(scores.values()) - 1) < 1e-8
 assert scores[b["url"]] > scores[a["url"]]
+import time
+from urllib.request import urlopen
+
+
+def query(q, port=8081):
+    for _ in range(60):
+        try:
+            with urlopen(f"http://127.0.0.1:{port}/search?q={q}", timeout=5) as response:
+                return json.load(response)
+        except OSError:
+            time.sleep(0.1)
+    raise AssertionError("search unavailable")
+
+
+engine = subprocess.Popen(["target/debug/catcat", "search"])
+try:
+    results = query("RUST")
+    assert [hit["url"] for hit in results] == [a["url"], b["url"]], results
+    assert query("search")[0]["snippet"] == "rust search"
+    assert query("absent") == []
+finally:
+    engine.terminate()
+    engine.wait()
 client.drop_database(db.name)
