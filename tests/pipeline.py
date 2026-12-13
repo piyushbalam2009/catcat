@@ -68,6 +68,16 @@ try:
     assert [hit["url"] for hit in results] == [a["url"], b["url"]], results
     assert query("search")[0]["snippet"] == "rust search"
     assert query("absent") == []
+    import tempfile
+    with tempfile.TemporaryDirectory() as prefix:
+        os.mkdir(prefix + "/logs")
+        proxy = subprocess.Popen(["nginx", "-p", prefix + "/", "-c", os.path.abspath("nginx.conf"), "-g", "daemon off;"])
+        try:
+            assert query("rust", 8080) == results
+            assert query("search", 8080)[0]["url"] == b["url"]
+        finally:
+            proxy.terminate()
+            proxy.wait()
 finally:
     engine.terminate()
     engine.wait()

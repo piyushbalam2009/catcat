@@ -46,3 +46,14 @@ Run `target/debug/catcat backlinks` to refresh the reverse link index. Query `db
 Run `target/debug/catcat rank` after backlinks. PageRank uses 0.85 damping, redistributes dangling mass uniformly and keeps the current graph in RAM.
 
 Run `target/debug/catcat search` then request `http://127.0.0.1:8081/search?q=rust`. Set CATCAT_BIND to change the listener. BM25 ranks the top ten results with PageRank breaking ties. Statistics are calculated at query time for small collections.
+
+## Reverse proxy
+
+Start the search command once per port with CATCAT_BIND set to 127.0.0.1:8081 and 127.0.0.1:8082. From the repository root run the following with Nginx installed.
+
+```sh
+mkdir -p target/nginx/logs
+nginx -p "$PWD/target/nginx/" -c "$PWD/nginx.conf" -g 'daemon off;'
+```
+
+Search at `http://127.0.0.1:8080/search?q=rust`. Nginx retries the other engine on connection errors, timeouts or HTTP 503.

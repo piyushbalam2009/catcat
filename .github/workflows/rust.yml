@@ -29,4 +29,5 @@ jobs:
         env:
           CATCAT_REDIS_URL: redis://127.0.0.1:6379/
       - run: python3 -m pip install pymongo
+      - run: sudo apt-get update && sudo apt-get install -y nginx
       - run: python3 tests/pipeline.py
