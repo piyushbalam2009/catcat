@@ -20,19 +20,24 @@ pub fn run() -> Result<()> {
     let pages = pages()?;
     for line in std::io::stdin().lock().lines() {
         let page: Document = serde_json::from_str(&line?)?;
-        let url = page.get_str("url")?;
-        let title = page.get_str("title").unwrap_or_default();
-        let text = page.get_str("text")?;
-        let links = page.get_array("links")?;
-        let hash = format!("{:x}", Sha256::digest(text.as_bytes()));
-        let revision = format!(
-            "{:x}",
-            Sha256::digest(serde_json::to_vec(&(title, text, links))?)
-        );
-        pages.update_one(doc!{"_id":url},doc!{
+        save(&pages, page)?;
+    }
+    Ok(())
+}
+
+pub fn save(pages: &Pages, page: Document) -> Result<()> {
+    let url = page.get_str("url")?;
+    let title = page.get_str("title").unwrap_or_default();
+    let text = page.get_str("text")?;
+    let links = page.get_array("links")?;
+    let hash = format!("{:x}", Sha256::digest(text.as_bytes()));
+    let revision = format!(
+        "{:x}",
+        Sha256::digest(serde_json::to_vec(&(title, text, links))?)
+    );
+    pages.update_one(doc!{"_id":url},doc!{
             "$set":{"title":title,"text":text,"links":links.clone(),"hash":hash,"revision":revision},
             "$currentDate":{"fetched":true}
         },UpdateOptions::builder().upsert(true).build())?;
-    }
     Ok(())
 }

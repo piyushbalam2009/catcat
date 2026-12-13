@@ -40,3 +40,37 @@ A claim lasts 60 seconds. Another worker can retry an expired claim. Pages that 
 Run MongoDB 7, then use `target/debug/catcat store < pages.jsonl`. Set CATCAT_MONGO_URL and CATCAT_DB to override localhost and the catcat database. Each URL has one record. Equal text shares a SHA-256 hash. The fetched timestamp records ingestion time.
 
 Run `target/debug/catcat index` after ingestion. MongoDB's multikey index maps normalized terms to pages with term counts. Each page update replaces its posting list atomically.
+
+Run `target/debug/catcat backlinks` to refresh the reverse link index. Query `db.pages.find({targets: url})` for referring pages. Repeated and self links are excluded.
+
+Run `target/debug/catcat rank` after backlinks. PageRank uses 0.85 damping, redistributes dangling mass uniformly and keeps the current graph in RAM.
+
+Run `target/debug/catcat search` then request `http://127.0.0.1:8081/search?q=rust`. Set CATCAT_BIND to change the listener. BM25 ranks the top ten results with PageRank breaking ties. Statistics are calculated at query time for small collections.
+
+## Reverse proxy
+
+Start the search command once per port with CATCAT_BIND set to 127.0.0.1:8081 and 127.0.0.1:8082. From the repository root run the following with Nginx installed.
+
+```sh
+mkdir -p target/nginx/logs
+nginx -p "$PWD/target/nginx/" -c "$PWD/nginx.conf" -g 'daemon off;'
+```
+
+Search at `http://127.0.0.1:8080/search?q=rust`. Nginx retries the other engine on connection errors, timeouts or HTTP 503.
+
+## Automatic worker scaling
+
+With MongoDB and Redis running, build with `cargo build --locked`. Start a crawl with a unique ID.
+
+```sh
+export CATCAT_REDIS_URL=redis://127.0.0.1:6379/
+export CATCAT_CRAWL_ID=demo-001
+export CATCAT_MAX_WORKERS=4
+target/debug/catcat scale https://example.org/ 2 100
+```
+
+The scale command stores pages before acknowledging Redis jobs, then runs indexing, backlink processing and PageRank. It sizes each batch to available jobs up to the per-process limit (1–32). Threads exit after their batch. Multiple hosts can share the crawl queue. Run search and Nginx separately. Use a fresh crawl ID to recrawl. This is process-level scaling on provisioned hosts.
+
+For the full integration test install PyMongo and Nginx, start Redis and MongoDB, build the debug binary, set CATCAT_REDIS_URL and run `python3 tests/pipeline.py`. The test needs free ports 8080–8082.
+
+On networks requiring an outbound HTTP proxy, set CATCAT_USE_PROXY=1 to use the proxy environment for the spider. TLS uses the system trust store. Leave this unset for local fixture tests.
