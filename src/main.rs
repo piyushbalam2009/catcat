@@ -1,3 +1,4 @@
+mod index;
 mod storage;
 use scraper::{Html, Selector};
 use serde_json::json;
@@ -32,6 +33,9 @@ fn fetch(client: &ureq::Agent, url: &Url) -> Result<Html> {
 }
 
 fn main() -> Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("index") {
+        return index::run();
+    }
     if std::env::args().nth(1).as_deref() == Some("store") {
         return storage::run();
     }

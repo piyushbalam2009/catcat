@@ -28,4 +28,12 @@ assert first["fetched"] and len(first["hash"]) == 64
 run("store", dict(b, text=a["text"]))
 assert pages.count_documents({"hash": first["hash"]}) == 2
 run("store", b)
+run("index")
+assert pages.count_documents({"postings.term":"rust"}) == 2
+assert {"term":"rust","tf":2} in pages.find_one({"_id":a["url"]})["postings"]
+run("store", dict(b, text="other"))
+run("index")
+assert pages.count_documents({"postings.term":"search"}) == 0
+run("store", b)
+run("index")
 client.drop_database(db.name)
