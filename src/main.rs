@@ -48,6 +48,7 @@ fn main() -> Result<()> {
         .redirects(0)
         .timeout(Duration::from_secs(15))
         .build();
+    let mut queue = frontier::Frontier::open(&seed, max_depth, budget)?;
     let rules = match client.get(seed.join("/robots.txt")?.as_str()).call() {
         Ok(response) if response.status() == 200 => {
             Some(Robot::new(AGENT, read(response)?.as_bytes()).map_err(|e| format!("{e:?}"))?)
@@ -64,17 +65,17 @@ fn main() -> Result<()> {
     let anchors = Selector::parse("a[href]").unwrap();
     let title = Selector::parse("title").unwrap();
     let content = Selector::parse("h1,h2,h3,p,li,pre").unwrap();
-    let mut queue = frontier::Frontier::open(&seed, max_depth, budget)?;
+    queue.add(&seed, 0)?;
     let mut attempted = false;
     let mut count = 0;
     while let Some((url, depth)) = queue.current()? {
         attempted = true;
-        std::thread::sleep(Duration::from_secs(1));
+
         let page = match fetch(&client, &url) {
             Ok(page) => page,
             Err(error) => {
                 eprintln!("{url}: {error}");
-                queue.finish(&url, depth)?;
+                queue.finish()?;
                 continue;
             }
         };
@@ -110,7 +111,7 @@ fn main() -> Result<()> {
             "{}",
             json!({"url":url.as_str(),"depth":depth,"title":heading,"text":text,"links":links})
         );
-        queue.finish(&url, depth)?;
+        queue.finish()?;
     }
     if count == 0 && attempted {
         return Err("no pages fetched".into());
