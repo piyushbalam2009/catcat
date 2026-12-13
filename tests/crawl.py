@@ -1,7 +1,11 @@
+import os
+import uuid
 import json
 import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
+
+os.environ["CATCAT_CRAWL_ID"] = uuid.uuid4().hex
 
 pages = {
     "/robots.txt": "User-agent: *\nDisallow: /private\n",
@@ -43,4 +47,8 @@ with HTTPServer(("127.0.0.1", 0), Handler) as server:
     )
     assert denied.returncode != 0 and not denied.stdout
     assert visited == ["/robots.txt"], visited
+    if "CATCAT_REDIS_URL" in os.environ:
+        visited.clear()
+        subprocess.run(["target/debug/catcat", seed], check=True, timeout=10)
+        assert visited == ["/robots.txt"], visited
     server.shutdown()

@@ -1,6 +1,6 @@
 use scraper::{Html, Selector};
 use serde_json::json;
-use std::collections::{HashSet, VecDeque};
+mod frontier;
 use std::io::Read;
 use std::time::Duration;
 use texting_robots::Robot;
@@ -64,15 +64,17 @@ fn main() -> Result<()> {
     let anchors = Selector::parse("a[href]").unwrap();
     let title = Selector::parse("title").unwrap();
     let content = Selector::parse("h1,h2,h3,p,li,pre").unwrap();
-    let mut queue = VecDeque::from([(seed.clone(), 0)]);
-    let mut seen = HashSet::from([seed.clone()]);
+    let mut queue = frontier::Frontier::open(&seed, max_depth, budget)?;
+    let mut attempted = false;
     let mut count = 0;
-    while let Some((url, depth)) = queue.pop_front() {
+    while let Some((url, depth)) = queue.current()? {
+        attempted = true;
         std::thread::sleep(Duration::from_secs(1));
         let page = match fetch(&client, &url) {
             Ok(page) => page,
             Err(error) => {
                 eprintln!("{url}: {error}");
+                queue.finish(&url, depth)?;
                 continue;
             }
         };
@@ -90,12 +92,8 @@ fn main() -> Result<()> {
             {
                 continue;
             }
-            if depth < max_depth
-                && seen.len() < budget
-                && rules.as_ref().is_none_or(|bot| bot.allowed(link.as_str()))
-                && seen.insert(link.clone())
-            {
-                queue.push_back((link.clone(), depth + 1));
+            if depth < max_depth && rules.as_ref().is_none_or(|bot| bot.allowed(link.as_str())) {
+                queue.add(&link, depth + 1)?;
             }
             links.push(link.to_string());
         }
@@ -112,8 +110,9 @@ fn main() -> Result<()> {
             "{}",
             json!({"url":url.as_str(),"depth":depth,"title":heading,"text":text,"links":links})
         );
+        queue.finish(&url, depth)?;
     }
-    if count == 0 {
+    if count == 0 && attempted {
         return Err("no pages fetched".into());
     }
     Ok(())
