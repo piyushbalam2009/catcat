@@ -63,6 +63,7 @@ fn main() -> Result<()> {
     seed.set_fragment(None);
     let client = ureq::AgentBuilder::new()
         .user_agent(AGENT)
+        .try_proxy_from_env(std::env::var("CATCAT_USE_PROXY").as_deref() == Ok("1"))
         .redirects(0)
         .timeout(Duration::from_secs(15))
         .build();
@@ -72,7 +73,8 @@ fn main() -> Result<()> {
             Some(Robot::new(AGENT, read(response)?.as_bytes()).map_err(|e| format!("{e:?}"))?)
         }
         Err(ureq::Error::Status(404, _)) => None,
-        _ => return Err("cannot load robots.txt".into()),
+        Err(error) => return Err(format!("cannot load robots.txt: {error}").into()),
+        Ok(response) => return Err(format!("robots.txt HTTP {}", response.status()).into()),
     };
     if rules
         .as_ref()

@@ -72,3 +72,5 @@ target/debug/catcat scale https://example.org/ 2 100
 The scale command stores pages before acknowledging Redis jobs, then runs indexing, backlink processing and PageRank. It sizes each batch to available jobs up to the per-process limit (1–32). Threads exit after their batch. Multiple hosts can share the crawl queue. Run search and Nginx separately. Use a fresh crawl ID to recrawl. This is process-level scaling on provisioned hosts.
 
 For the full integration test install PyMongo and Nginx, start Redis and MongoDB, build the debug binary, set CATCAT_REDIS_URL and run `python3 tests/pipeline.py`. The test needs free ports 8080–8082.
+
+On networks requiring an outbound HTTP proxy, set CATCAT_USE_PROXY=1 to use the proxy environment for the spider. TLS uses the system trust store. Leave this unset for local fixture tests.
