@@ -18,3 +18,15 @@ python3 tests/crawl.py
 ```
 
 The HTTP fixture checks request order, cycles, fragments, denied paths, depth and page limits, and extracted content.
+
+## Resume with Redis
+
+Use one active spider per crawl with a dedicated Redis instance. Run the same command again after interruption. Use a fresh crawl ID for a new scan.
+
+```sh
+export CATCAT_REDIS_URL=redis://127.0.0.1:6379/
+export CATCAT_CRAWL_ID=docs-001
+cargo run --locked -- https://example.org/ 2 100 >> pages.jsonl
+```
+
+The crawl ID, seed, depth and budget identify the queue. Redis retains seen URLs after completion. An interrupted page can appear twice in the output, so deduplicate by URL. Fetch failures are terminal for that crawl. Redis durability depends on your Redis persistence settings.
