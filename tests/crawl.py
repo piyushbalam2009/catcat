@@ -33,4 +33,14 @@ with HTTPServer(("127.0.0.1", 0), Handler) as server:
     visited.clear()
     subprocess.run(["target/debug/catcat", seed, "2", "2"], check=True, timeout=10)
     assert visited == ["/robots.txt", "/", "/a"], visited
+    visited.clear()
+    subprocess.run(["target/debug/catcat", seed, "0"], check=True, timeout=10)
+    assert visited == ["/robots.txt", "/"], visited
+
+    visited.clear()
+    denied = subprocess.run(
+        ["target/debug/catcat", seed + "private"], capture_output=True, timeout=10
+    )
+    assert denied.returncode != 0 and not denied.stdout
+    assert visited == ["/robots.txt"], visited
     server.shutdown()
