@@ -1,3 +1,4 @@
+mod storage;
 use scraper::{Html, Selector};
 use serde_json::json;
 mod frontier;
@@ -31,6 +32,9 @@ fn fetch(client: &ureq::Agent, url: &Url) -> Result<Html> {
 }
 
 fn main() -> Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("store") {
+        return storage::run();
+    }
     let mut args = std::env::args().skip(1);
     let mut seed = Url::parse(&args.next().ok_or("usage: catcat URL [depth] [pages]")?)?;
     let max_depth: usize = args.next().as_deref().unwrap_or("2").parse()?;

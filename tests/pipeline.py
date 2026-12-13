@@ -1,0 +1,31 @@
+import json
+import os
+import subprocess
+import uuid
+
+from pymongo import MongoClient
+
+os.environ["CATCAT_DB"] = "test_" + uuid.uuid4().hex
+client = MongoClient(os.getenv("CATCAT_MONGO_URL", "mongodb://127.0.0.1:27017"))
+db = client[os.environ["CATCAT_DB"]]
+pages = db.pages
+
+
+def run(command, *rows):
+    return subprocess.check_output(
+        ["target/debug/catcat", command],
+        input="".join(json.dumps(row) + "\n" for row in rows),
+        text=True, timeout=30
+    )
+
+
+a = {"url": "https://test/a", "title": "Start", "text": "rust rust", "links": ["https://test/b"] * 2}
+b = {"url": "https://test/b", "title": None, "text": "rust search", "links": []}
+run("store", a, b, a)
+assert pages.count_documents({}) == 2
+first = pages.find_one({"_id": a["url"]})
+assert first["fetched"] and len(first["hash"]) == 64
+run("store", dict(b, text=a["text"]))
+assert pages.count_documents({"hash": first["hash"]}) == 2
+run("store", b)
+client.drop_database(db.name)
