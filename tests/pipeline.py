@@ -36,4 +36,12 @@ run("index")
 assert pages.count_documents({"postings.term":"search"}) == 0
 run("store", b)
 run("index")
+run("backlinks")
+assert pages.find_one({"targets":b["url"]})["targets"] == [b["url"]]
+run("store", dict(a, links=[a["url"]]))
+run("backlinks")
+assert pages.count_documents({"targets":b["url"]}) == 0
+run("store", a)
+run("backlinks")
+run("index")
 client.drop_database(db.name)
