@@ -12,7 +12,10 @@ const LIMIT: u64 = 2_000_000;
 
 fn read(response: ureq::Response) -> Result<String> {
     let mut body = String::new();
-    response.into_reader().take(LIMIT + 1).read_to_string(&mut body)?;
+    response
+        .into_reader()
+        .take(LIMIT + 1)
+        .read_to_string(&mut body)?;
     if body.len() as u64 > LIMIT {
         return Err("response too large".into());
     }
@@ -32,13 +35,19 @@ fn main() -> Result<()> {
     let mut seed = Url::parse(&args.next().ok_or("usage: catcat URL [depth] [pages]")?)?;
     let max_depth: usize = args.next().as_deref().unwrap_or("2").parse()?;
     let budget: usize = args.next().as_deref().unwrap_or("100").parse()?;
-    if !matches!(seed.scheme(), "http" | "https") || budget == 0
-        || !seed.username().is_empty() || seed.password().is_some() {
+    if !matches!(seed.scheme(), "http" | "https")
+        || budget == 0
+        || !seed.username().is_empty()
+        || seed.password().is_some()
+    {
         return Err("expected HTTP(S) URL without credentials and positive budget".into());
     }
     seed.set_fragment(None);
-    let client = ureq::AgentBuilder::new().user_agent(AGENT).redirects(0)
-        .timeout(Duration::from_secs(15)).build();
+    let client = ureq::AgentBuilder::new()
+        .user_agent(AGENT)
+        .redirects(0)
+        .timeout(Duration::from_secs(15))
+        .build();
     let rules = match client.get(seed.join("/robots.txt")?.as_str()).call() {
         Ok(response) if response.status() == 200 => {
             Some(Robot::new(AGENT, read(response)?.as_bytes()).map_err(|e| format!("{e:?}"))?)
@@ -46,7 +55,10 @@ fn main() -> Result<()> {
         Err(ureq::Error::Status(404, _)) => None,
         _ => return Err("cannot load robots.txt".into()),
     };
-    if rules.as_ref().is_some_and(|bot| !bot.allowed(seed.as_str())) {
+    if rules
+        .as_ref()
+        .is_some_and(|bot| !bot.allowed(seed.as_str()))
+    {
         return Err("seed disallowed".into());
     }
     let anchors = Selector::parse("a[href]").unwrap();
@@ -67,22 +79,39 @@ fn main() -> Result<()> {
         count += 1;
         let mut links = Vec::new();
         for anchor in page.select(&anchors) {
-            let Ok(mut link) = url.join(anchor.value().attr("href").unwrap()) else { continue };
+            let Ok(mut link) = url.join(anchor.value().attr("href").unwrap()) else {
+                continue;
+            };
             link.set_fragment(None);
-            if link.origin() != seed.origin() || link.scheme() != seed.scheme()
-                || !link.username().is_empty() || link.password().is_some() {
+            if link.origin() != seed.origin()
+                || link.scheme() != seed.scheme()
+                || !link.username().is_empty()
+                || link.password().is_some()
+            {
                 continue;
             }
-            if depth < max_depth && seen.len() < budget
+            if depth < max_depth
+                && seen.len() < budget
                 && rules.as_ref().is_none_or(|bot| bot.allowed(link.as_str()))
-                && seen.insert(link.clone()) {
+                && seen.insert(link.clone())
+            {
                 queue.push_back((link.clone(), depth + 1));
             }
             links.push(link.to_string());
         }
-        let heading = page.select(&title).next().map(|node| node.text().collect::<String>());
-        let text = page.select(&content).flat_map(|node| node.text()).collect::<Vec<_>>().join(" ");
-        println!("{}", json!({"url":url.as_str(),"depth":depth,"title":heading,"text":text,"links":links}));
+        let heading = page
+            .select(&title)
+            .next()
+            .map(|node| node.text().collect::<String>());
+        let text = page
+            .select(&content)
+            .flat_map(|node| node.text())
+            .collect::<Vec<_>>()
+            .join(" ");
+        println!(
+            "{}",
+            json!({"url":url.as_str(),"depth":depth,"title":heading,"text":text,"links":links})
+        );
     }
     if count == 0 {
         return Err("no pages fetched".into());

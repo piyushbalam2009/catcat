@@ -1,5 +1,5 @@
 name: Rust
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
@@ -7,7 +7,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cargo test --all-targets
+      - run: cargo fmt --check
+      - run: cargo test --locked --all-targets
       - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo build
+      - run: cargo build --locked
       - run: python3 tests/crawl.py
