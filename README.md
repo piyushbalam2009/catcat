@@ -74,3 +74,9 @@ The scale command stores pages before acknowledging Redis jobs, then runs indexi
 For the full integration test install PyMongo and Nginx, start Redis and MongoDB, build the debug binary, set CATCAT_REDIS_URL and run `python3 tests/pipeline.py`. The test needs free ports 8080–8082.
 
 On networks requiring an outbound HTTP proxy, set CATCAT_USE_PROXY=1 to use the proxy environment for the spider. TLS uses the system trust store. Leave this unset for local fixture tests.
+
+## Browser search
+
+Open `http://127.0.0.1:8080/` through Nginx or `http://127.0.0.1:8081/` directly on the query engine. Searches use the same indexed data as the JSON API. A URL such as `/?q=rust` opens directly to results.
+
+For an existing Ubuntu deployment using a custom Nginx site, update the proxy location from `location = /search` to `location /` and reload Nginx. Rebuild and restart the CatCat search service to load the bundled frontend.

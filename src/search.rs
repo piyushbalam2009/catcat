@@ -89,6 +89,20 @@ pub fn run() -> Result<()> {
     let server = Server::http(bind).map_err(|err| err.to_string())?;
     for request in server.incoming_requests() {
         let (path, args) = request.url().split_once('?').unwrap_or((request.url(), ""));
+        let asset = match path {
+            "/" => Some(("text/html", include_str!("../web/index.html"))),
+            "/catcat.css" => Some(("text/css", include_str!("../web/catcat.css"))),
+            "/catcat.js" => Some(("text/javascript", include_str!("../web/catcat.js"))),
+            _ => None,
+        };
+        if let Some((mime, content)) = asset {
+            let response = Response::from_string(content)
+                .with_header(Header::from_bytes("Content-Type", mime).unwrap());
+            if let Err(err) = request.respond(response) {
+                eprintln!("{err}");
+            }
+            continue;
+        }
         let query = url::form_urlencoded::parse(args.as_bytes())
             .find(|(key, _)| key == "q")
             .map(|(_, value)| value);
