@@ -1,0 +1,2 @@
+# One direct HTML URL per line, followed by maximum depth and URL budget.
+https://en.wikipedia.org/wiki/Bleach_(manga) 1 25

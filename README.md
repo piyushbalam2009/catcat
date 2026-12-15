@@ -80,3 +80,23 @@ On networks requiring an outbound HTTP proxy, set CATCAT_USE_PROXY=1 to use the 
 Open `http://127.0.0.1:8080/` through Nginx or `http://127.0.0.1:8081/` directly on the query engine. Searches use the same indexed data as the JSON API. A URL such as `/?q=rust` opens directly to results.
 
 For an existing Ubuntu deployment using a custom Nginx site, update the proxy location from `location = /search` to `location /` and reload Nginx. Rebuild and restart the CatCat search service to load the bundled frontend.
+
+## Daily background crawls on Ubuntu EC2
+
+Use the Ubuntu VPS setup with /usr/local/bin/catcat, Python 3, redis-tools, local Redis and MongoDB. From the repository root run:
+
+```sh
+sudo sh deploy/install-crawl.sh
+sudo journalctl -u catcat-crawl.service -n 40 --no-pager
+systemctl list-timers catcat-crawl.timer
+```
+
+Installation starts a background refresh immediately and schedules one daily at 03:00 UTC (08:30 IST). A missed run is caught up after boot. Systemd runs one copy of the service at a time. Reinstalling preserves your seed list.
+
+Edit `sudo nano /etc/catcat/seeds.txt` to choose sites. Each line contains a direct HTML URL, maximum link depth and URL budget separated by spaces. Blank lines and whole-line comments beginning with # are ignored. The starter entry targets Bleach (manga) on Wikipedia, depth 1 with a 25-URL budget. Sites can restrict fetching. Coverage depends on seeds and same-origin links.
+
+The service runs as ubuntu with two workers per seed. Each seed gets a fresh crawl ID, up to one hour, and a full index and rank refresh via scale. A failed seed marks the run failed while later seeds still run. The service has a 12-hour overall limit. Redis cleanup targets only that scheduled ID. Previous MongoDB pages remain searchable until updated or removed manually.
+
+For custom databases, set CATCAT_MONGO_URL and CATCAT_DB to the same values as the query engines in /etc/catcat/crawl.env before installing. This optional systemd environment file also accepts CATCAT_REDIS_URL, CATCAT_USE_PROXY and CATCAT_MAX_WORKERS. Use one KEY=value per line and restrict the file to root when it contains credentials.
+
+Run `sudo systemctl start --no-block catcat-crawl.service` to refresh after edits. Disable future runs with `sudo systemctl disable --now catcat-crawl.timer`.

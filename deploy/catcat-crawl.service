@@ -1,0 +1,15 @@
+[Unit]
+Description=Crawl CatCat seed sites and refresh the search index
+Wants=network-online.target mongod.service redis-server.service
+After=network-online.target mongod.service redis-server.service
+
+[Service]
+Type=oneshot
+User=ubuntu
+Environment=CATCAT_MAX_WORKERS=2
+EnvironmentFile=-/etc/catcat/crawl.env
+ExecStart=/usr/bin/python3 -u /usr/local/lib/catcat/crawl.py /etc/catcat/seeds.txt
+NoNewPrivileges=yes
+PrivateTmp=yes
+Nice=10
+TimeoutStartSec=12h
