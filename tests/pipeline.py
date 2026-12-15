@@ -73,6 +73,14 @@ try:
         os.mkdir(prefix + "/logs")
         proxy = subprocess.Popen(["nginx", "-p", prefix + "/", "-c", os.path.abspath("nginx.conf"), "-g", "daemon off;"])
         try:
+            for path, content_type, marker in [
+                ("/?q=rust", "text/html", b"search-form"),
+                ("/catcat.css", "text/css", b".search-box"),
+                ("/catcat.js", "text/javascript", b"URLSearchParams"),
+            ]:
+                with urlopen(f"http://127.0.0.1:8080{path}", timeout=5) as response:
+                    assert response.headers.get_content_type() == content_type
+                    assert marker in response.read()
             assert query("rust", 8080) == results
             import threading
             from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

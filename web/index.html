@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f6ed">
+  <title>CatCat Search</title>
+  <link rel="stylesheet" href="/catcat.css">
+  <script src="/catcat.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <a class="identity" href="/" aria-label="CatCat home"><span class="cat" aria-hidden="true"></span> CatCat</a>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="heading">
+      <h1 id="heading">What are you<br class="home-break"> looking for?</h1>
+      <form id="search-form" role="search" action="/" method="get">
+        <label class="visually-hidden" for="query">Search indexed pages</label>
+        <div class="search-box">
+          <span class="glass" aria-hidden="true"></span>
+          <input id="query" name="q" type="search" placeholder="Search indexed pages" required maxlength="512">
+          <button type="submit">Search <span aria-hidden="true">↗</span></button>
+        </div>
+      </form>
+    </section>
+    <section class="results" aria-label="Search results">
+      <p id="status" role="status"></p>
+      <ol id="hits"></ol>
+    </section>
+  </main>
+  <footer>CatCat Search</footer>
+</body>
+</html>
